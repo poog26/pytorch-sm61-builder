@@ -95,6 +95,46 @@ t1=$(date +%s)
 echo ">>> torch wheel built in $(( (t1 - t0) / 60 ))m $(( (t1 - t0) % 60 ))s"
 cp -v dist/torch-*.whl "$OUT_DIR/"
 
+# Bundle OpenBLAS/gfortran into torch/lib so the wheel works across Arch/Fedora/Debian/Ubuntu
+python - <<'PY'
+import base64, glob, hashlib, os, shutil, zipfile
+whl = sorted(glob.glob(os.environ.get("OUT_DIR", "/wheels") + "/torch-*.whl"))[-1]
+tmp = "/tmp/repack-torch"
+shutil.rmtree(tmp, ignore_errors=True)
+with zipfile.ZipFile(whl, "r") as z:
+    z.extractall(tmp)
+torch_lib = os.path.join(tmp, "torch", "lib")
+for src in (
+    "/usr/lib/x86_64-linux-gnu/libopenblas.so.0",
+    "/usr/lib/x86_64-linux-gnu/libgfortran.so.5",
+    "/usr/lib/x86_64-linux-gnu/libquadmath.so.0",
+):
+    if os.path.exists(src):
+        dst = os.path.join(torch_lib, os.path.basename(src))
+        if not os.path.exists(dst):
+            shutil.copy2(os.path.realpath(src), dst)
+dist_info = glob.glob(os.path.join(tmp, "torch-*.dist-info"))[0]
+rec_path = os.path.join(dist_info, "RECORD")
+rel_rec = os.path.relpath(rec_path, tmp)
+lines = []
+with zipfile.ZipFile(whl + ".new", "w", compression=zipfile.ZIP_DEFLATED) as zout:
+    for root, _, files in os.walk(tmp):
+        for fn in sorted(files):
+            full = os.path.join(root, fn)
+            rel = os.path.relpath(full, tmp)
+            if rel == rel_rec:
+                continue
+            zout.write(full, rel)
+            h = hashlib.sha256(open(full, "rb").read()).digest()
+            b64 = base64.urlsafe_b64encode(h).rstrip(b"=").decode()
+            lines.append(f"{rel},sha256={b64},{os.path.getsize(full)}")
+    lines.append(f"{rel_rec},,")
+    zout.writestr(rel_rec, "\n".join(lines) + "\n")
+os.replace(whl + ".new", whl)
+shutil.rmtree(tmp, ignore_errors=True)
+print("Bundled OpenBLAS/gfortran into", whl)
+PY
+
 # 4. Build matching torchvision wheel
 if [ "$BUILD_TORCHVISION" = "1" ]; then
     echo ">>> Installing built torch wheel to compile torchvision..."
