@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Concurrency limiter for nvcc so a host with limited cores/RAM runs at most
+# NVCC_JOBS CUDA compiles at once while Ninja + distcc saturate remote C++ workers.
+set -euo pipefail
+
+SLOTS="${NVCC_JOBS:-3}"
+for slot in $(seq 1 "$SLOTS"); do
+    exec 9>"/tmp/nvcc-slot-${slot}.lock"
+    if flock -n 9; then
+        exec "$@"
+    fi
+done
+
+exec 9>"/tmp/nvcc-slot-$(( ($$ % SLOTS) + 1 )).lock"
+flock 9
+exec "$@"
