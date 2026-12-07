@@ -84,16 +84,19 @@ On your Linux machine with a Pascal GPU and NVIDIA driver **580.xx** (final lega
 python3.12 -m venv venv
 source venv/bin/activate
 
-# Install CUDA 12.8 / cuDNN 9 runtime libraries (if not installed system-wide)
-pip install nvidia-cuda-runtime-cu12 nvidia-cublas-cu12 nvidia-cudnn-cu12 \
+# Install CUDA 12.8 / cuDNN 9.8 runtime libraries (if not installed system-wide).
+# IMPORTANT: Pin nvidia-cudnn-cu12==9.8.0.87 — newer cuDNN 9.29+ dropped SM < 7.5 (Pascal)!
+pip install nvidia-cuda-runtime-cu12 nvidia-cublas-cu12 "nvidia-cudnn-cu12==9.8.0.87" \
             nvidia-cufft-cu12 nvidia-curand-cu12 nvidia-cusolver-cu12 \
-            nvidia-cusparse-cu12 nvidia-nvjitlink-cu12
+            nvidia-cusparse-cu12 nvidia-nvjitlink-cu12 nvidia-cuda-nvrtc-cu12 nvidia-cufile-cu12
 
 # Install your custom sm_61 wheels
-pip install wheels/torch-*.whl wheels/torchvision-*.whl
+pip install --no-deps wheels/torch-*.whl wheels/torchvision-*.whl
+pip install numpy pillow typing_extensions sympy networkx jinja2 filelock fsspec
 
 # Run GPU verification (FP32 GEMM, FP16-storage/FP32-compute, SDPA, cuDNN, NMS)
-python scripts/verify_sm61.py
+NV_LIBS=$(python -c 'import glob,site; print(":".join(glob.glob(site.getsitepackages()[0]+"/nvidia/*/lib")))')
+LD_LIBRARY_PATH="$NV_LIBS" python scripts/verify_sm61.py
 ```
 
 ---
