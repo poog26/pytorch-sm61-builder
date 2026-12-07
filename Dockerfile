@@ -13,6 +13,7 @@ RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
     libomp-dev \
     libopenblas-dev \
     libpng-dev \
+    libwebp-dev \
     lld \
     ninja-build \
     pkg-config \

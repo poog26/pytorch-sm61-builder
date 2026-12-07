@@ -100,10 +100,11 @@ if [ "$BUILD_TORCHVISION" = "1" ]; then
     echo ">>> Installing built torch wheel to compile torchvision..."
     pip install --force-reinstall --no-deps "${OUT_DIR}"/torch-"${PT_VER}"*.whl
     cd "${SRC_DIR}/vision"
+    git config --global --add safe.directory "${SRC_DIR}/vision" 2>/dev/null || true
     TV_VER="${TORCHVISION_TAG#v}"
     export BUILD_VERSION="${TV_VER}+${LOCAL_SUFFIX}"
     export FORCE_CUDA=1
-    python setup.py bdist_wheel --no-build-isolation
+    python -m build --wheel --no-isolation
     cp -v dist/torchvision-*.whl "$OUT_DIR/"
 fi
 
